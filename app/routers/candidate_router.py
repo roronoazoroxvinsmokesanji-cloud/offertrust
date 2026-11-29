@@ -11,7 +11,6 @@ Candidate-facing endpoints:
 from __future__ import annotations
 
 import hashlib
-import shutil
 import uuid
 from pathlib import Path
 from typing import Annotated
@@ -20,7 +19,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.auth import get_current_user, require_candidate
+from app.auth import require_candidate
 from app.database import get_db
 from app.models import AuditLog, Offer, OfferStatus, User
 
@@ -94,13 +93,15 @@ CANDIDATE_UPDATABLE_STATUSES = {
 }
 
 
-def _sha256(file_path: Path) -> str:
-    """Compute SHA-256 hex digest of a file on disk."""
-    h = hashlib.sha256()
-    with open(file_path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(8192), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def _get_candidate_offer(db: Session, offer_id: int, candidate_id: int) -> Offer:
+    """Fetch an offer owned by *candidate_id*, or raise 404."""
+    offer: Offer | None = db.query(Offer).filter(
+        Offer.id == offer_id,
+        Offer.candidate_id == candidate_id,
+    ).first()
+    if not offer:
+        raise HTTPException(status_code=404, detail="Offer not found")
+    return offer
 
 
 def _check_duplicate(db: Session, candidate_id: int, company: str, role: str, file_hash: str) -> Offer | None:
@@ -148,19 +149,26 @@ async def upload_offer(
             detail=f"Unsupported file type '{file.content_type}'. Allowed: PDF, PNG, JPG",
         )
 
-    # Read into memory to check size, then save
-    contents = await file.read()
-    if len(contents) > MAX_FILE_BYTES:
-        raise HTTPException(status_code=400, detail="File exceeds 5 MB limit")
-
-    # Save with a unique filename to avoid collisions
+    # Stream in 64 KB chunks to cap memory usage and compute SHA-256 in a single pass
     ext = Path(file.filename or "upload").suffix or ".pdf"
     unique_name = f"{uuid.uuid4().hex}{ext}"
     dest = UPLOAD_DIR / unique_name
-    with open(dest, "wb") as fh:
-        fh.write(contents)
+    hasher = hashlib.sha256()
+    total_bytes = 0
 
-    file_hash = _sha256(dest)
+    try:
+        with open(dest, "wb") as fh:
+            while chunk := await file.read(65536):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_FILE_BYTES:
+                    raise HTTPException(status_code=400, detail="File exceeds 5 MB limit")
+                hasher.update(chunk)
+                fh.write(chunk)
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
+
+    file_hash = hasher.hexdigest()
 
     # Duplicate detection
     duplicate = _check_duplicate(db, current_user.id, company, role, file_hash)
@@ -216,12 +224,7 @@ def update_offer_status(
     Candidate updates the lifecycle status of their own offer.
     Only Accepted / Declined / Withdrawn / Joined are permitted.
     """
-    offer: Offer | None = db.query(Offer).filter(
-        Offer.id == offer_id,
-        Offer.candidate_id == current_user.id,
-    ).first()
-    if not offer:
-        raise HTTPException(status_code=404, detail="Offer not found")
+    offer = _get_candidate_offer(db, offer_id, current_user.id)
 
     if payload.status not in CANDIDATE_UPDATABLE_STATUSES:
         raise HTTPException(
@@ -251,12 +254,7 @@ def toggle_consent(
     db: Annotated[Session, Depends(get_db)],
 ) -> OfferOut:
     """Toggle consent_to_share_comp — controls whether HR can see CTC details."""
-    offer: Offer | None = db.query(Offer).filter(
-        Offer.id == offer_id,
-        Offer.candidate_id == current_user.id,
-    ).first()
-    if not offer:
-        raise HTTPException(status_code=404, detail="Offer not found")
+    offer = _get_candidate_offer(db, offer_id, current_user.id)
 
     offer.consent_to_share_comp = payload.consent
     db.add(AuditLog(
