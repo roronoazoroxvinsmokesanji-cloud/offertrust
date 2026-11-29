@@ -1,1 +1,3 @@
-# OfferTrust Application Package
+"""
+tests/__init__.py
+"""
