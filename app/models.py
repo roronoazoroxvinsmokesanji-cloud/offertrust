@@ -96,7 +96,7 @@ class User(Base):
     offers: Mapped[list["Offer"]] = relationship("Offer", back_populates="candidate", foreign_keys="Offer.candidate_id")
     issued_offers: Mapped[list["Offer"]] = relationship("Offer", back_populates="issuer", foreign_keys="Offer.issued_by")
     audit_logs: Mapped[list["AuditLog"]] = relationship("AuditLog", back_populates="actor")
-    fraud_reports: Mapped[list["FraudReport"]] = relationship("FraudReport", back_populates="reporter")
+    fraud_reports: Mapped[list["FraudReport"]] = relationship("FraudReport", back_populates="reporter", foreign_keys="FraudReport.reporter_id")
 
 
 # ---------------------------------------------------------------------------
