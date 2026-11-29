@@ -89,7 +89,7 @@ class User(Base):
     hashed_password: Mapped[str] = mapped_column(String(200), nullable=False)
     role: Mapped[UserRole] = mapped_column(Enum(UserRole), nullable=False, default=UserRole.candidate)
     company: Mapped[str | None] = mapped_column(String(200), nullable=True)   # HR's employer
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     # Relationships
@@ -117,18 +117,18 @@ class Offer(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     offer_uid: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
-    candidate_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
-    issued_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    candidate_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    issued_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True, index=True)
 
-    company: Mapped[str] = mapped_column(String(200), nullable=False)
-    role: Mapped[str] = mapped_column(String(200), nullable=False)
+    company: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    role: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
 
     # Compensation — stored in INR lakhs
     ctc_total: Mapped[float | None] = mapped_column(Float, nullable=True)
     ctc_fixed: Mapped[float | None] = mapped_column(Float, nullable=True)
     ctc_variable: Mapped[float | None] = mapped_column(Float, nullable=True)
 
-    status: Mapped[OfferStatus] = mapped_column(Enum(OfferStatus), nullable=False, default=OfferStatus.pending)
+    status: Mapped[OfferStatus] = mapped_column(Enum(OfferStatus), nullable=False, default=OfferStatus.pending, index=True)
 
     # File metadata (candidate uploads)
     file_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
@@ -170,7 +170,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    offer_id: Mapped[int] = mapped_column(Integer, ForeignKey("offers.id"), nullable=False)
+    offer_id: Mapped[int] = mapped_column(Integer, ForeignKey("offers.id"), nullable=False, index=True)
     actor_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     action: Mapped[str] = mapped_column(String(100), nullable=False)   # e.g. "status_changed"
     old_value: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -205,7 +205,7 @@ class FraudReport(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     evidence_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
-    status: Mapped[FraudStatus] = mapped_column(Enum(FraudStatus), nullable=False, default=FraudStatus.pending)
+    status: Mapped[FraudStatus] = mapped_column(Enum(FraudStatus), nullable=False, default=FraudStatus.pending, index=True)
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     reviewed_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -236,7 +236,7 @@ class Blacklist(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     added_by: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     fraud_report_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("fraud_reports.id"), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
 
     # Appeal fields
     appeal_text: Mapped[str | None] = mapped_column(Text, nullable=True)
