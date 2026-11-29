@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -123,7 +123,6 @@ def get_audit_trail(
     """
     offer: Offer | None = db.query(Offer).filter(Offer.offer_uid == offer_uid).first()
     if not offer:
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Offer not found")
 
     logs = (
